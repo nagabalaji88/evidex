@@ -2376,6 +2376,11 @@
             "type": "string",
             "title": "Active Embedding Model",
             "default": ""
+          },
+          "reindex_required": {
+            "type": "boolean",
+            "title": "Reindex Required",
+            "default": false
           }
         },
         "type": "object",

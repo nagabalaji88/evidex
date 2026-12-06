@@ -44,6 +44,8 @@ async def upload_document(
     owner: str = Form(""),
 ):
     cfg = request.app.state.config
+    if request.app.state.index_problem:  # new vectors would not match the old ones
+        raise HTTPException(409, request.app.state.index_problem)
     # Read at most one byte past the limit; validation rejects anything larger.
     data = await file.read(int(cfg.ingestion.max_file_mb * 1024 * 1024) + 1)
     ingestor = request.app.state.ingestor

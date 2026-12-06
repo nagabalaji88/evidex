@@ -22,7 +22,9 @@ def app_for(cfg, embedder=None):
                       embedder=embedder or FakeEmbedder())
 
 
-def test_backend_refuses_to_start_when_embedding_model_changed(tmp_path):
+def test_changed_embedding_model_starts_but_waits_for_a_reindex(tmp_path):
+    """The server starts (so Settings can fix it), reports the problem, refuses search and
+    uploads until the re-index, then works again."""
     cfg = make_config(tmp_path)
     env = Env(cfg)
     result_of(env.ingest(V1))
@@ -30,11 +32,24 @@ def test_backend_refuses_to_start_when_embedding_model_changed(tmp_path):
     env.close()
 
     changed = make_config(tmp_path, models={"embedding": "bge-m3"})
-    with pytest.raises(EmbeddingModelMismatch, match="python -m app.reindex"):
-        with TestClient(app_for(changed)):
-            pass
-    with TestClient(app_for(cfg)) as c:  # the original model still starts
-        assert c.get("/api/health").status_code == 200
+    with TestClient(app_for(changed)) as c:
+        h = c.get("/api/health").json()
+        assert not h["ok"] and "Re-index needed" in h["vector_store"]["detail"] and "bge-m3" in h["vector_store"]["detail"]
+        assert c.get("/api/settings").json()["reindex_required"] is True
+        events = c.post("/api/ask", json={"question": "What is the return window?", "session_id": "s"}).text
+        assert "reindex_needed" in events
+        r = c.post("/api/documents", files={"file": ("a.txt", b"Some text to index.", "text/plain")})
+        assert r.status_code == 409 and "Re-index needed" in r.json()["detail"]
+        assert c.post("/api/reindex").json()["ok"]
+        assert c.get("/api/settings").json()["reindex_required"] is False
+        assert c.get("/api/health").json()["vector_store"]["ok"]
+    with pytest.raises(EmbeddingModelMismatch, match="python -m app.reindex"):  # for command-line tools
+        from app.ingestion.versioning import check_embedding_model
+        env = Env(make_config(tmp_path))
+        try:
+            check_embedding_model(env.db, env.config)
+        finally:
+            env.close()
 
 
 def test_reindex_reembeds_active_chunks_with_new_model_then_backend_starts(tmp_path):

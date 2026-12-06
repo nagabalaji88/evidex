@@ -89,8 +89,17 @@ echo [4/4] Starting Evidex at %URL%  (Ctrl+C or close this window to stop)
 start "" /b "%PY%" -m app.launcher open %URL%
 cd backend
 .venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+set "CODE=%errorlevel%"
+rem Keep the window open so the reason is readable (double-clicked windows close at once).
+echo.
+if not "%CODE%"=="0" (
+    echo Evidex stopped with an error, shown above. The web page cannot work until it runs again.
+) else (
+    echo Evidex has stopped.
+)
+pause
 endlocal
-exit /b %errorlevel%
+exit /b %CODE%
 
 :fail
 echo.

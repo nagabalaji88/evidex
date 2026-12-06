@@ -984,6 +984,11 @@ export interface components {
              * @default
              */
             active_embedding_model: string;
+            /**
+             * Reindex Required
+             * @default false
+             */
+            reindex_required: boolean;
         };
         /** SettingsSaved */
         SettingsSaved: {

@@ -25,6 +25,9 @@ async def ask(body: AskRequest, request: Request):
     async def stream():
         t0 = time.perf_counter()
         try:
+            if request.app.state.index_problem:
+                yield sse("error", {"code": "reindex_needed", "message": request.app.state.index_problem})
+                return
             async for ev in service.ask(body.question, session_id=body.session_id, document_ids=body.document_ids):
                 yield sse(ev.event, ev.data)
         except Exception as exc:  # never hang the client

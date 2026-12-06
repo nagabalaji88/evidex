@@ -75,16 +75,23 @@ def discard_version(db: Database, vectors: VectorStore, version_id: int) -> None
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def check_embedding_model(db: Database, config: Config) -> None:
-    """The backend refuses to start if the index was built with another embedding model."""
+def embedding_model_problem(db: Database, config: Config) -> str | None:
+    """Why the index cannot be searched with the current settings, or None. Vectors made by
+    one embedding model cannot be compared with another's, so until the documents are
+    re-indexed, search and uploads wait (the app still starts, so Settings can fix it)."""
     stored = db.get_meta("embedding_model")
-    if stored is not None and stored != config.models.embedding:
-        raise EmbeddingModelMismatch(
-            f"The index was built with embedding model '{stored}', but the settings now say "
-            f"'{config.models.embedding}'" + (" (set in .env)" if "models.embedding" in config.env_overrides
-                                              else " (config.yaml)")
-            + ". Run: cd backend; .venv\\Scripts\\python -m app.reindex, or switch the model back."
-        )
+    if stored is None or stored == config.models.embedding:
+        return None
+    where = " (set in .env)" if "models.embedding" in config.env_overrides else ""
+    return (f"Re-index needed: your documents were indexed with the embedding model '{stored}', but the settings "
+            f"now use '{config.models.embedding}'{where}. Click Re-index now in Settings, or switch the model back.")
+
+
+def check_embedding_model(db: Database, config: Config) -> None:
+    """Raise if the index was built with another embedding model (used by command-line tools)."""
+    problem = embedding_model_problem(db, config)
+    if problem:
+        raise EmbeddingModelMismatch(problem + " Or run: cd backend; .venv\\Scripts\\python -m app.reindex")
 
 
 def reconcile(db: Database, vectors: VectorStore) -> dict[str, int]:

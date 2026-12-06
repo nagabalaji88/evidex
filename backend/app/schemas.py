@@ -430,6 +430,7 @@ class SettingsResponse(BaseModel):
     # The models in use right now (with Gemini on, config.models shows the local ones).
     active_answer_model: str = ""
     active_embedding_model: str = ""
+    reindex_required: bool = False  # the index was built with another embedding model
 
 
 class GeminiInfo(BaseModel):

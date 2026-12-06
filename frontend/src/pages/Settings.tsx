@@ -40,6 +40,7 @@ export default function Settings() {
     setVals(initial(s.config));
     setUrl(String(getPath(s.config, "gemini.models_url") ?? ""));
     setPicks(Object.fromEntries(PICK_FIELDS.map((f) => [f.key, String(getPath(s.config, f.key) ?? "")])));
+    if (s.reindex_required) setNeedsReindex(true);  // the index was built with another embedding model
     return s;
   }, []);
 

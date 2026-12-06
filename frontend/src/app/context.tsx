@@ -49,7 +49,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setHealth(h);
         setHealthError(null);
       })
-      .catch(() => setHealthError("The Evidex backend is not responding on port 8000."));
+      .catch(() => setHealthError("The Evidex backend is not responding on port 8000. Is the evidex.bat window still open?"));
   }, []);
 
   useEffect(() => {

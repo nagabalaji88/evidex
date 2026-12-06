@@ -100,12 +100,15 @@ async def run_health_checks(
     reranker_state: RerankerState,
     open_store: Callable[[], object],
     embedder: ModelClient | None = None,
+    index_problem: str | None = None,
 ) -> HealthResponse:
     reach, answer, embedding = await check_models(config, ollama, embedder)
     rerank = reranker_state.check()
     store = check_vector_store(open_store)
     if store.ok:
         store = CheckResult(ok=True, detail=f"{config.vector_store_path} opens")
+        if index_problem:
+            store = CheckResult(ok=False, detail=index_problem)
     ok = all(c.ok for c in (reach, answer, embedding, rerank, store))
     return HealthResponse(
         ok=ok, provider=ollama.label, embed_provider=(embedder or ollama).label, ollama=reach, answer_model=answer, embedding_model=embedding, reranker=rerank, vector_store=store

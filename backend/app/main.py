@@ -20,7 +20,7 @@ from .api.sse import EVENT_MODELS
 from .config import REPO_ROOT, Config, get_config
 from .health import RerankerState, run_health_checks
 from .ingestion.pipeline import Embedder, Ingestor
-from .ingestion.versioning import check_embedding_model, reconcile
+from .ingestion.versioning import embedding_model_problem, reconcile
 from .logs.questions import ensure_columns
 from .llm import close_clients, make_clients
 from .reranker import Reranker, load_reranker
@@ -38,7 +38,8 @@ router = APIRouter(prefix="/api")
 @router.get("/health", response_model=HealthResponse)
 async def health(request: Request) -> HealthResponse:
     s = request.app.state
-    return await run_health_checks(s.config, s.llm, s.reranker_state, lambda: s.vectors, s.embed_client)
+    return await run_health_checks(s.config, s.llm, s.reranker_state, lambda: s.vectors, s.embed_client,
+                                   index_problem=s.index_problem)
 
 
 def build_services(app: FastAPI, cfg: Config) -> None:
@@ -56,6 +57,9 @@ def build_services(app: FastAPI, cfg: Config) -> None:
     s.ingestor = Ingestor(cfg, s.db, s.vectors, embedder)
     s.retriever = Retriever(cfg, s.db, s.vectors, s.keyword_index, embedder, s.reranker_state.reranker, s.llm)
     s.ask_service = AskService(cfg, s.db, s.retriever, s.llm)
+    # The index must match the embedding model in use; otherwise search and uploads wait for a
+    # re-index (Settings offers it). Re-checked whenever the settings change.
+    s.index_problem = embedding_model_problem(s.db, cfg)
 
 
 def create_app(
@@ -74,12 +78,10 @@ def create_app(
     async def lifespan(app: FastAPI):
         cfg = config or get_config()
         db = open_database(cfg)
-        # Refuse to start if the index was built with another embedding model (spec section 4).
-        try:
-            check_embedding_model(db, cfg)
-        except Exception:
-            db.close()
-            raise
+        # An index built with another embedding model no longer stops the server (spec
+        # section 4 said refuse to start): with models chosen in Settings, the app must run so
+        # the user can re-index from the page. build_services() records the problem, health
+        # reports it, and search and uploads wait until the re-index.
         s = app.state
         s.db, s.ollama_transport, s.reranker_loader, s.embedder_override = db, ollama_transport, reranker_loader, embedder
         s.config_file = config_file

@@ -84,7 +84,8 @@ async def get_settings(request: Request) -> SettingsResponse:
     return SettingsResponse(config=_config_dict(cfg), yaml=text, path=str(p), env_overrides=list(cfg.env_overrides),
                             env_file=str(env) if env.is_file() else None, llm=cfg.llm.public(),
                             embed=cfg.embed.public(), gemini=_gemini_info(cfg),
-                            active_answer_model=cfg.models.answer, active_embedding_model=cfg.models.embedding)
+                            active_answer_model=cfg.models.answer, active_embedding_model=cfg.models.embedding,
+                            reindex_required=bool(request.app.state.index_problem))
 
 
 @router.put("/settings", response_model=SettingsSaved)
@@ -149,6 +150,7 @@ async def reindex_all(request: Request) -> ActionResult:
         if model_changed:
             conn.execute("UPDATE versions SET embedding_model = NULL WHERE status != 'active'")
         db.set_meta("embedding_model", cfg.models.embedding, conn)
+    s.index_problem = None
     return ActionResult(ok=True, message=f"Re-indexed every active document: {total} chunks.")
 
 
